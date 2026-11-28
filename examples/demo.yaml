@@ -1,0 +1,29 @@
+name: demo-suite
+models:
+  - id: model-a
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    temperature: 0
+prompt_template: "Answer briefly: {question}"
+cases:
+  - id: capital-france
+    vars:
+      question: "What is the capital of France?"
+    checks:
+      - type: contains
+        value: "Paris"
+  - id: json-output
+    vars:
+      question: "Return a JSON object with keys name and age for a fictional person."
+    checks:
+      - type: json_schema
+        schema:
+          type: object
+          required: [name, age]
+  - id: tone
+    vars:
+      question: "Explain recursion to a 10 year old."
+    checks:
+      - type: llm_judge
+        criteria: "Uses simple words and at least one everyday example."
+        judge_model: model-a

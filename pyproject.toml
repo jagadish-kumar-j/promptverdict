@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "promptverdict"
+version = "0.1.0"
+description = "Unit tests for prompts and models."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "typer>=0.12",
+  "pydantic>=2,<3",
+  "pyyaml>=6,<7",
+  "rich>=13,<14",
+  "jinja2>=3,<4",
+  "httpx>=0.27,<1",
+  "jsonschema>=4,<5",
+  "python-dotenv>=1,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9"]
+
+[project.scripts]
+promptverdict = "promptverdict.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+testpaths = ["tests"]
