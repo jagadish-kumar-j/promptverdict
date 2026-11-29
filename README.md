@@ -1,51 +1,163 @@
 # promptverdict
 
-Unit tests for prompts and models.
+> **Unit tests for your prompts and models.**
 
-## M1 setup
+`promptverdict` is a developer-friendly CLI tool for testing prompts and LLM configurations against structured test suites, scoring outputs with deterministic and model-assisted evaluation, and producing detailed reports. It enables evidence-based prompt engineering and model selection so you can verify changes and catch regressions before shipping.
 
+---
+
+## Features
+
+- **Multi-Model Evaluation**: Run test cases against one or more models across providers simultaneously.
+- **5 Built-in Check Types**:
+  - `equals`: Exact string equality (whitespace-stripped, optional case sensitivity).
+  - `contains`: Substring containment (optional case sensitivity).
+  - `regex`: Regular expression pattern matching with full-string anchoring support.
+  - `json_schema`: Draft 2020-12 JSON Schema validation with automatic markdown code-fence stripping.
+  - `llm_judge`: Qualitative criteria evaluation using an LLM judge with structured JSON rubrics, retry handling, and self-preference warnings.
+- **Terminal Reporting**: Rich, formatted console tables displaying per-model outcomes, latencies, token consumption, and clear failure rationales.
+- **Persistent Run Artifacts**: Atomic JSON outputs saved to `runs/<timestamp>.json` for historical tracking and analysis.
+- **CI/CD Ready**: Deterministic non-zero exit codes when checks fail or API errors occur.
+
+---
+
+## Installation
+
+### Prerequisites
+- Python 3.10+
+
+### Setup
+
+Clone the repository and install in editable mode:
+
+**Windows (PowerShell):**
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
 ```
 
-Validate a suite:
-
-```powershell
-.\.venv\Scripts\promptverdict.exe validate examples/demo.yaml
+**macOS / Linux (Bash):**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-Run a suite (requires `GEMINI_API_KEY` for gemini models):
+---
 
-```powershell
-$env:GEMINI_API_KEY="your-key"
-.\.venv\Scripts\promptverdict.exe run examples/demo.yaml
+## Configuration
+
+Set up environment variables for provider access by copying `.env.example`:
+
+```bash
+cp .env.example .env
 ```
 
-The `run` command executes every case against every model, saves results to `runs/`, and exits non-zero if any call errors or check fails. Providers are configured in `src/promptverdict/providers/`.
-
-View a saved run report:
-
-```powershell
-.\.venv\Scripts\promptverdict.exe show runs/<file>.json
+Add your Gemini API key in `.env`:
+```ini
+GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
-The `show` command renders the terminal table and summary from a saved run JSON file. Unlike `run`, `show` exits with code 0 even if the saved run contains failures or errors.
+> **Security Note:** `.env` is included in `.gitignore` by default. Never commit sensitive credentials or API keys to source control.
 
-## Scoring
+---
 
-`promptverdict` supports five check types:
-- `equals`: Compares response text against expected `value` after stripping surrounding whitespace. Supports `case_sensitive` (default: true).
-- `contains`: Checks if expected `value` substring is present in the response. Empty `value` is rejected. Supports `case_sensitive` (default: true).
-- `regex`: Evaluates regular expressions using Python's `re.search` semantics (no `re.MULTILINE`; anchors `^` and `$` match start/end of the whole string). Supports `case_sensitive` (default: true; uses `re.IGNORECASE` when false).
-- `json_schema`: Validates JSON against a Draft 2020-12 schema. Automatically strips single fenced code blocks (```` ``` ```` or ```` ```json ````) if the entire response is enclosed in one fence. Multiple fenced blocks or surrounding prose without code fences are treated as unparseable.
-- `llm_judge`: Evaluates qualitative criteria using a designated judge model (`judge_model`) with untrusted text boundary tokens, strict JSON output, and automatic retries on malformed output.
+## Quickstart
 
-## LLM-as-Judge Limits
+Run through the complete workflow in three commands:
 
-When using an LLM to judge other models or prompts, be aware of known evaluation biases:
-- **Self-preference bias**: Models frequently favor their own outputs and style when the judge model is the same as the model being tested. A warning is printed to stderr when a case uses the same model as its judge.
-- **Verbosity bias**: Judge models tend to assign higher scores to longer, more elaborate responses regardless of substance.
-- **Inconsistency across runs**: Non-deterministic evaluation can produce varying verdicts. `promptverdict` mitigates this by running the judge at temperature `0.0`.
-- **Mitigation**: For important test suites, use a different or stronger judge model (such as a frontier model) than the model being evaluated.
+### 1. Validate Suite Syntax
+Verify your suite's YAML schema, case definitions, and check parameters without calling any model APIs:
+```bash
+promptverdict validate examples/demo.yaml
+```
 
+### 2. Execute the Suite
+Run every test case against every configured model:
+```bash
+promptverdict run examples/demo.yaml
+```
+During execution, real-time progress is streamed to the terminal. Upon completion, a Rich summary table is displayed and results are saved to `runs/`.
+
+### 3. Review Saved Runs
+Re-render the terminal report from any saved run artifact:
+```bash
+promptverdict show runs/<run-file>.json
+```
+
+---
+
+## Suite File Format (`.yaml`)
+
+Suites are defined in human-readable YAML with Pydantic validation:
+
+```yaml
+name: demo-suite
+
+models:
+  - id: model-a
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    temperature: 0
+
+prompt_template: "Answer briefly: {question}"
+
+cases:
+  - id: capital-france
+    vars:
+      question: "What is the capital of France?"
+    checks:
+      - type: contains
+        value: "Paris"
+
+  - id: json-output
+    vars:
+      question: "Return a JSON object with keys name and age for a fictional person."
+    checks:
+      - type: json_schema
+        schema:
+          type: object
+          required: [name, age]
+
+  - id: tone
+    vars:
+      question: "Explain recursion to a 10 year old."
+    checks:
+      - type: llm_judge
+        criteria: "Uses simple words and at least one everyday example."
+        judge_model: model-a
+```
+
+---
+
+## Scoring Reference
+
+| Scorer | Description | Options |
+|---|---|---|
+| `equals` | Strips leading/trailing whitespace and checks for exact equality. | `value` (str, required), `case_sensitive` (bool, default: true) |
+| `contains` | Checks if `value` substring exists in the response. | `value` (str, required), `case_sensitive` (bool, default: true) |
+| `regex` | Searches response using Python `re.search` semantics. | `pattern` (str, required), `case_sensitive` (bool, default: true) |
+| `json_schema` | Validates JSON response against Draft 2020-12 schema. Strips markdown fences if entire output is wrapped in code blocks. | `schema` (dict, required) |
+| `llm_judge` | Asks designated judge model to score response against qualitative criteria (0 to 1) with JSON output. Retries once on invalid JSON. | `criteria` (str, required), `judge_model` (str, required) |
+
+---
+
+## LLM-as-Judge Limits & Mitigations
+
+When evaluating model outputs using an LLM judge, keep standard evaluation biases in mind:
+
+1. **Self-Preference Bias**: Models systematically score their own outputs higher. `promptverdict` issues a warning when a case uses the evaluated model as its own judge.
+2. **Verbosity Bias**: LLM judges frequently favor longer answers over concise ones. Mitigate this by explicitly stating length constraints in the criteria.
+3. **Inconsistency**: Output variability across runs. `promptverdict` runs the judge at `temperature: 0` to ensure reproducibility.
+4. **Best Practice**: Whenever possible, use an independent, higher-capability model (e.g., frontier model) as your designated judge.
+
+---
+
+## Development & Testing
+
+Run the automated test suite with pytest:
+
+```bash
+pytest
+```
