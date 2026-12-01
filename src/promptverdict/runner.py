@@ -4,9 +4,10 @@ Handles retries with backoff and saves runs atomically to disk.
 
 from __future__ import annotations
 
-import json
+import math
 import os
 import re
+import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -17,12 +18,11 @@ from typing import Callable, Literal
 
 from pydantic import BaseModel, Field
 
-from .config import load_suite, SuiteConfig
+from . import __version__
+from .config import load_suite
 from .providers.base import Provider, ProviderResponse
 from .scorers import CheckResult, score_check
 from .scorers.base import format_reason
-
-__version__ = "0.1.0"
 
 _RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 _RETRY_AFTER_CAP = 60
@@ -90,15 +90,15 @@ def _render_prompt(template: str, vars: dict[str, str]) -> str:
     return Formatter().vformat(template, [], vars)
 
 
-def _parse_retry_after(value: str | None) -> float | None:
+def _parse_retry_after(value: str | float | int | None) -> float | None:
     """Parse Retry-After header as seconds. Ignore invalid values."""
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
     try:
-        seconds = float(value.strip())
-    except (ValueError, AttributeError):
+        seconds = float(value.strip()) if isinstance(value, str) else float(value)
+    except ValueError:
         return None
-    if seconds < 0:
+    if not math.isfinite(seconds) or seconds < 0:
         return None
     return min(seconds, _RETRY_AFTER_CAP)
 
@@ -111,13 +111,19 @@ def _is_retryable(response: ProviderResponse) -> bool:
     return False
 
 
-def _retry_after_from_response(response: ProviderResponse) -> float | None:
-    # In tests we don't have real headers; the ProviderResponse does not carry
-    # headers. We only support Retry-After through the status code heuristic:
-    # 429 and 503 are retryable, but actual seconds come from headers which
-    # the provider does not surface. This hook exists for future header
-    # plumbing and returns None here.
-    return None
+def _retry_after_from_response(response: ProviderResponse | None) -> float | None:
+    """Extract and cap Retry-After delay in seconds from a 429 response."""
+    if response is None or response.status_code != 429:
+        return None
+    return _parse_retry_after(response.retry_after)
+
+
+def _retry_delay(response: ProviderResponse | None, attempt: int) -> float:
+    """Return Retry-After delay when present on 429, else exponential backoff."""
+    delay = _retry_after_from_response(response)
+    if delay is not None:
+        return delay
+    return min(_BACKOFF_BASE * (2 ** (attempt - 1)), _BACKOFF_CAP)
 
 
 def run_suite(
@@ -170,8 +176,7 @@ def run_suite(
             if not _is_retryable(j_resp) or att >= max_attempts:
                 break
 
-            delay = min(_BACKOFF_BASE * (2 ** (att - 1)), _BACKOFF_CAP)
-            sleep(delay)
+            sleep(_retry_delay(j_resp, att))
 
         return j_resp or ProviderResponse(error="no response from judge", status_code=None, retryable=False)
 
@@ -210,10 +215,7 @@ def run_suite(
                     if not _is_retryable(response) or attempt >= max_attempts:
                         break
 
-                    delay = _parse_retry_after(None)
-                    if delay is None:
-                        delay = min(_BACKOFF_BASE * (2 ** (attempt - 1)), _BACKOFF_CAP)
-                    sleep(delay)
+                    sleep(_retry_delay(response, attempt))
 
                 provider_error = response.error if response else "no response"
                 if provider_error is not None:
@@ -228,7 +230,6 @@ def run_suite(
                     }
                     for check_cfg in case.checks:
                         if check_cfg.type == "llm_judge" and check_cfg.judge_model == model_cfg.id:
-                            import sys
                             sys.stderr.write(
                                 f"Warning: case '{case.id}' judge model '{check_cfg.judge_model}' is the same as model under test '{model_cfg.id}'\n"
                             )

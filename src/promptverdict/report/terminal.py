@@ -14,17 +14,10 @@ from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
+from ..redact import scrub_keys
+
 if TYPE_CHECKING:
     from ..runner import CaseResult, RunResult
-
-
-def _scrub_keys(text: str) -> str:
-    """Scrub sensitive API keys from text."""
-    for env_var in ("GEMINI_API_KEY", "OPENAI_API_KEY"):
-        val = os.environ.get(env_var)
-        if val and len(val) >= 4:
-            text = text.replace(val, "[REDACTED]")
-    return text
 
 
 class _SafeStream:
@@ -196,24 +189,24 @@ def render_terminal_report(
         if cr.status == "error":
             err_text = cr.error or "unknown error"
             err_clean = " ".join(err_text.splitlines()).strip()
-            line = _scrub_keys(f"{cr.case_id} {cr.model_id}: error: {err_clean}")
+            line = scrub_keys(f"{cr.case_id} {cr.model_id}: error: {err_clean}")
             non_pass_lines.append(line[:120])
         else:
             failing = [
                 c for c in cr.checks if c.status in ("fail", "error", "skipped")
             ]
             if not failing:
-                line = _scrub_keys(f"{cr.case_id} {cr.model_id}: {cr.status}")
+                line = scrub_keys(f"{cr.case_id} {cr.model_id}: {cr.status}")
                 non_pass_lines.append(line[:120])
             else:
                 for c in failing[:3]:
                     reason_clean = " ".join(c.reason.splitlines()).strip()
-                    line = _scrub_keys(f"{cr.case_id} {cr.model_id}: [{c.type}] {reason_clean}")
+                    line = scrub_keys(f"{cr.case_id} {cr.model_id}: [{c.type}] {reason_clean}")
                     non_pass_lines.append(line[:120])
                 if len(failing) > 3:
                     extra = len(failing) - 3
                     non_pass_lines.append(
-                        _scrub_keys(f"{cr.case_id} {cr.model_id}: +{extra} more")
+                        scrub_keys(f"{cr.case_id} {cr.model_id}: +{extra} more")
                     )
 
     if non_pass_lines:

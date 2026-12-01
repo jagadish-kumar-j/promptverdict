@@ -12,8 +12,7 @@ import pytest
 from promptverdict.config import CheckConfig
 from promptverdict.providers.base import ProviderResponse
 from promptverdict.scorers import score_check
-from promptverdict.scorers.base import CheckResult
-from promptverdict.scorers.llm_judge import LlmJudgeScorer, build_judge_prompt
+from promptverdict.scorers.llm_judge import build_judge_prompt
 
 
 def test_llm_judge_pass():

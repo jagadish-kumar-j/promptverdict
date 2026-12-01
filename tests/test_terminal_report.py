@@ -10,7 +10,6 @@ import sys
 import pytest
 
 from promptverdict.report.terminal import (
-    format_status_cell,
     get_terminal_report_text,
     render_terminal_report,
 )

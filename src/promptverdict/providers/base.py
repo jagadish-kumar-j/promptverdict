@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class ProviderResponse(BaseModel):
@@ -15,6 +15,7 @@ class ProviderResponse(BaseModel):
     error: str | None = None
     status_code: int | None = None
     retryable: bool = False
+    retry_after: str | float | None = None
     finish_reason: str | None = None
 
 

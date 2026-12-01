@@ -6,10 +6,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 from promptverdict.providers.base import Provider, ProviderResponse
 from promptverdict.providers.fake import FakeProvider
@@ -642,4 +639,79 @@ cases:
     run_suite(str(suite_path), lambda name: provider, runs_dir=tmp_path / "runs")
     captured = capsys.readouterr()
     assert "judge model 'model-a' is the same as model under test 'model-a'" in captured.err
+
+
+def test_run_uses_retry_after_from_response_and_caps(tmp_path):
+    suite_path = _write_suite(tmp_path, _gemini_suite())
+    provider = FakeProvider(
+        responses=[
+            ProviderResponse(error="rate limited", status_code=429, retryable=True, retry_after="12"),
+            ProviderResponse(error="still limited", status_code=429, retryable=True, retry_after="120"),
+            ProviderResponse(text="Hi there", finish_reason="STOP"),
+        ]
+    )
+    sleep_calls = []
+    result = run_suite(
+        str(suite_path),
+        lambda name: provider,
+        sleep=sleep_calls.append,
+        max_attempts=3,
+        runs_dir=tmp_path / "runs",
+    )
+
+    assert result.results[0].status == "pass"
+    assert sleep_calls == [12.0, 60.0]
+
+
+def test_call_judge_uses_retry_after_on_429_and_caps(tmp_path):
+    suite_text = """
+name: test-suite
+models:
+  - id: subject-model
+    provider: gemini
+    model: gemini-1.5-flash
+  - id: judge-model
+    provider: openai_compat
+    model: gpt-4o
+prompt_template: "{question}"
+cases:
+  - id: case-1
+    vars: {question: "Hi"}
+    checks:
+      - type: llm_judge
+        criteria: "friendly"
+        judge_model: judge-model
+"""
+    suite_path = _write_suite(tmp_path, suite_text)
+    subject_provider = FakeProvider(
+        responses=[ProviderResponse(text="Hello!", finish_reason="STOP")]
+    )
+    judge_provider = FakeProvider(
+        responses=[
+            # 3 calls while judging subject-model (two 429s + success)
+            ProviderResponse(error="rate limited", status_code=429, retryable=True, retry_after="9"),
+            ProviderResponse(error="still limited", status_code=429, retryable=True, retry_after="90"),
+            ProviderResponse(text='{"verdict": "pass", "reason": "good"}', finish_reason="STOP"),
+            # judge-model's own subject response + self-judge response
+            ProviderResponse(text="Hello from judge", finish_reason="STOP"),
+            ProviderResponse(text='{"verdict": "pass", "reason": "good"}', finish_reason="STOP"),
+        ]
+    )
+
+    def factory(name):
+        return subject_provider if name == "gemini" else judge_provider
+
+    sleep_calls = []
+    result = run_suite(
+        str(suite_path),
+        factory,
+        sleep=sleep_calls.append,
+        max_attempts=3,
+        runs_dir=tmp_path / "runs",
+    )
+
+    assert result.results[0].status == "pass"
+    assert result.results[1].status == "pass"
+    assert judge_provider.call_count == 5
+    assert sleep_calls == [9.0, 60.0]
 

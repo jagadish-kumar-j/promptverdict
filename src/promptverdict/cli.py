@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from .config import load_suite
 from .providers.base import Provider
 from .providers.gemini import GeminiProvider
+from .redact import scrub_keys
 from .report.terminal import render_terminal_report
 from .runner import CaseResult, RunResult, run_suite
 
@@ -50,15 +51,6 @@ def _extract_short_reason(error_str: str) -> str:
     return first_line[:100]
 
 
-def _scrub_keys(text: str) -> str:
-    """Scrub sensitive API keys from text."""
-    for env_var in ("GEMINI_API_KEY", "OPENAI_API_KEY"):
-        val = os.environ.get(env_var)
-        if val and len(val) >= 4:
-            text = text.replace(val, "[REDACTED]")
-    return text
-
-
 def _default_progress(i: int, total: int, cr: CaseResult) -> None:
     """Print one-line progress for a completed case to stderr."""
     status = cr.status or ("error" if cr.error else "pass")
@@ -74,7 +66,7 @@ def _default_progress(i: int, total: int, cr: CaseResult) -> None:
     else:
         short = _extract_short_reason(cr.error or "unknown error")
         msg = f"[{i}/{total}] {cr.case_id} {cr.model_id}: error: {short}"
-    msg = _scrub_keys(msg)
+    msg = scrub_keys(msg)
     typer.echo(msg, err=True)
 
 

@@ -5,7 +5,6 @@ Verifies CLI execution, exit codes, output formatting, and progress reporting.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from unittest.mock import patch
 
 import typer

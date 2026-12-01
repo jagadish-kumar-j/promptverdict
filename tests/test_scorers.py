@@ -4,12 +4,10 @@ Tests equals, contains, regex, json_schema, and check result handling.
 
 from __future__ import annotations
 
-import pytest
-
 from promptverdict.config import CheckConfig
 from promptverdict.scorers import CheckResult, score_check
 from promptverdict.scorers.exact import ContainsScorer, EqualsScorer, RegexScorer
-from promptverdict.scorers.json_schema import JsonSchemaScorer, _strip_fence
+from promptverdict.scorers.json_schema import JsonSchemaScorer
 
 
 def test_equals_match():

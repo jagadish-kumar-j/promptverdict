@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-import re
 
 import httpx
-import pytest
 
 from promptverdict.providers.gemini import GeminiProvider
 
@@ -293,3 +291,19 @@ def test_gemini_http_error_has_positive_latency():
 
     assert response.error is not None
     assert response.latency_ms > 0.0
+
+
+def test_gemini_captures_retry_after_header():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "12"},
+            json={"error": {"message": "rate limited"}},
+        )
+
+    provider = GeminiProvider(api_key=FAKE_KEY, transport=httpx.MockTransport(handler))
+    response = provider.generate("hi", model="gemini-1.5-pro")
+
+    assert response.status_code == 429
+    assert response.retryable is True
+    assert response.retry_after == "12"

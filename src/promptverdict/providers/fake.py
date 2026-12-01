@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
+from ..redact import scrub_secret
 from .base import Provider, ProviderResponse
 
 
@@ -58,7 +59,7 @@ class FakeProvider(Provider):
         item = self._responses.pop(0)
         if isinstance(item, Exception):
             return ProviderResponse(
-                error=_scrub(str(item), None),
+                error=scrub_secret(str(item), None),
                 status_code=None,
                 retryable=False,
             )
@@ -66,9 +67,3 @@ class FakeProvider(Provider):
 
     def close(self) -> None:
         self.closed = True
-
-
-def _scrub(text: str | None, key: str | None) -> str | None:
-    if not text or not key:
-        return text
-    return text.replace(key, "[REDACTED]")

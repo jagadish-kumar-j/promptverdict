@@ -4,21 +4,15 @@ Measures HTTP latency and communicates with Google Gemini API.
 
 from __future__ import annotations
 
-import re
 import time
 
 import httpx
 
+from ..redact import scrub_secret
 from .base import Provider, ProviderResponse
 
 _GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _ERROR_BODY_MAX = 500
-
-
-def _scrub(text: str | None, key: str | None) -> str | None:
-    if not text or not key:
-        return text
-    return text.replace(key, "[REDACTED]")
 
 
 def _truncate(text: str | None, limit: int = _ERROR_BODY_MAX) -> str | None:
@@ -72,14 +66,14 @@ class GeminiProvider(Provider):
         except httpx.TimeoutException:
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub(f"request timed out after {timeout}s", self._api_key),
+                error=scrub_secret(f"request timed out after {timeout}s", self._api_key),
                 status_code=None,
                 retryable=True,
             )
         except httpx.TransportError as exc:
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub(f"connection error: {exc}", self._api_key),
+                error=scrub_secret(f"connection error: {exc}", self._api_key),
                 status_code=None,
                 retryable=True,
             )
@@ -90,9 +84,10 @@ class GeminiProvider(Provider):
             retryable = status_code in {429, 500, 502, 503, 504}
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub(body_text, self._api_key),
+                error=scrub_secret(body_text, self._api_key),
                 status_code=status_code,
                 retryable=retryable,
+                retry_after=response.headers.get("Retry-After"),
             )
 
         try:
@@ -100,7 +95,7 @@ class GeminiProvider(Provider):
         except ValueError:
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub("invalid JSON response from Gemini", self._api_key),
+                error=scrub_secret("invalid JSON response from Gemini", self._api_key),
                 status_code=response.status_code,
             )
 
@@ -110,7 +105,7 @@ class GeminiProvider(Provider):
             reason = prompt_feedback.get("blockReason", "unknown")
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub(f"safety block: {reason}", self._api_key),
+                error=scrub_secret(f"safety block: {reason}", self._api_key),
                 status_code=response.status_code,
                 finish_reason=str(reason),
             )
@@ -119,7 +114,7 @@ class GeminiProvider(Provider):
         if not candidates:
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub("no candidates returned by Gemini", self._api_key),
+                error=scrub_secret("no candidates returned by Gemini", self._api_key),
                 status_code=response.status_code,
                 finish_reason="no_candidates",
             )
@@ -139,7 +134,7 @@ class GeminiProvider(Provider):
         if not text:
             return ProviderResponse(
                 latency_ms=latency_ms,
-                error=_scrub("empty text returned by Gemini", self._api_key),
+                error=scrub_secret("empty text returned by Gemini", self._api_key),
                 status_code=response.status_code,
                 finish_reason=str(finish_reason) if finish_reason else "empty",
             )

@@ -9,6 +9,7 @@ import secrets
 from typing import TYPE_CHECKING, Callable
 
 from ..providers.base import ProviderResponse
+from ..redact import scrub_keys
 from .base import CheckResult, Scorer, format_reason
 from .json_schema import _strip_fence
 
@@ -16,17 +17,6 @@ if TYPE_CHECKING:
     from ..config import CheckConfig
 
 _MAX_RESPONSE_CHARS = 8000
-
-
-def _scrub_keys(text: str) -> str:
-    """Scrub sensitive API keys from text."""
-    import os
-
-    for env_var in ("GEMINI_API_KEY", "OPENAI_API_KEY"):
-        val = os.environ.get(env_var)
-        if val and len(val) >= 4:
-            text = text.replace(val, "[REDACTED]")
-    return text
 
 
 def build_judge_prompt(
@@ -138,7 +128,7 @@ class LlmJudgeScorer(Scorer):
                     type="llm_judge",
                     status="error",
                     score=None,
-                    reason=format_reason(_scrub_keys(f"judge provider error: {resp.error}")),
+                    reason=format_reason(scrub_keys(f"judge provider error: {resp.error}")),
                     judge_model=judge_model,
                     judge_latency_ms=float(round(total_latency_ms)),
                     judge_input_tokens=total_input_tokens or None,
@@ -160,7 +150,7 @@ class LlmJudgeScorer(Scorer):
                 if verdict in {"pass", "fail"}:
                     status = "pass" if verdict == "pass" else "fail"
                     score = 1.0 if verdict == "pass" else 0.0
-                    reason = _scrub_keys(reason_str) if reason_str else f"judge returned {verdict}"
+                    reason = scrub_keys(reason_str) if reason_str else f"judge returned {verdict}"
                     if truncated:
                         reason = f"{reason} (judged first 8000 chars)"
                     return CheckResult(
