@@ -86,6 +86,37 @@ Re-render the terminal report from any saved run artifact:
 promptverdict show runs/<run-file>.json
 ```
 
+### 4. Compare Two Runs
+Compare a new run against a baseline run to catch regressions and inspect latency/token changes:
+```bash
+promptverdict compare runs/old.json runs/new.json
+```
+
+---
+
+## Comparing runs
+
+`promptverdict compare <old.json> <new.json>` compares every `(case_id, model_id)` pair between two saved runs, prints comparability warnings to `stderr`, groups changes (`Regressions`, `Improvements`, `Newly errored`, `Recovered`, `Changed`, `Added`, `Removed`, `Unchanged`, `Unknown`), summarizes per-model pass-rate, non-error average latency, and token deltas, and ends with a breakdown and one-line summary.
+
+Example:
+```bash
+promptverdict compare runs/20261201T100000Z.json runs/20261202T100000Z.json
+# Or report diffs without failing CI:
+promptverdict compare runs/20261201T100000Z.json runs/20261202T100000Z.json --no-fail
+```
+
+### Exit Codes
+
+| Exit Code | Meaning |
+|---|---|
+| `0` | Both files are valid and there are no regressions or newly errored cases (or `--no-fail` is passed). |
+| `1` | At least one **regression** (`pass -> fail`) or **newly errored** (`non-error -> error`) case occurred. |
+| `2` | A run file is missing, unreadable, corrupt, invalid, or contains duplicate `(case_id, model_id)` entries. |
+
+### CI Pattern: `run` vs `compare`
+- **`promptverdict run` gates on absolute quality**: it exits non-zero whenever any check fails or errors in the current suite.
+- **`promptverdict compare` gates only on regressions and newly errored cases**: an added failing case (`added`), `pass -> incomplete`, or existing unchanged failures do not trip exit code `1`. Use `run` when enforcing full suite health, and `compare` when allowing known baseline failures while blocking regressions on prompt or model changes.
+
 ---
 
 ## Suite File Format (`.yaml`)

@@ -12,10 +12,12 @@ from pathlib import Path
 import typer
 from dotenv import load_dotenv
 
+from .compare import RunFileError, compare_runs, load_run_file
 from .config import load_suite
 from .providers.base import Provider
 from .providers.gemini import GeminiProvider
 from .redact import scrub_keys
+from .report.compare import render_compare_report
 from .report.terminal import render_terminal_report
 from .runner import CaseResult, RunResult, run_suite
 
@@ -183,6 +185,22 @@ def show_command(file: str) -> None:
     render_terminal_report(run_result)
 
 
+def compare_command(old_file: str, new_file: str, *, no_fail: bool = False) -> None:
+    """Compare two saved run JSON files and print regressions and deltas."""
+    try:
+        old_run = load_run_file(old_file)
+        new_run = load_run_file(new_file)
+    except RunFileError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=2) from None
+
+    comparison = compare_runs(old_run, new_run)
+    render_compare_report(comparison)
+
+    if not no_fail and (comparison.regression_count > 0 or comparison.newly_errored_count > 0):
+        raise typer.Exit(code=1)
+
+
 @app.command(name="run")
 def run(file: str = typer.Argument(...)) -> None:
     """Run a promptverdict suite against all configured models."""
@@ -193,6 +211,20 @@ def run(file: str = typer.Argument(...)) -> None:
 def show(file: str = typer.Argument(..., help="Path to a saved run JSON file")) -> None:
     """Display the report for a saved run JSON file."""
     show_command(file)
+
+
+@app.command(name="compare")
+def compare(
+    old_file: str = typer.Argument(..., help="Path to baseline (old) run JSON file"),
+    new_file: str = typer.Argument(..., help="Path to candidate (new) run JSON file"),
+    no_fail: bool = typer.Option(
+        False,
+        "--no-fail",
+        help="Always exit 0 when both run files are valid.",
+    ),
+) -> None:
+    """Compare two saved run JSON files for regressions and improvements."""
+    compare_command(old_file, new_file, no_fail=no_fail)
 
 
 if __name__ == "__main__":

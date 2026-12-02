@@ -15,32 +15,10 @@ from rich.table import Table
 from rich.text import Text
 
 from ..redact import scrub_keys
+from ._safe import SafeStream
 
 if TYPE_CHECKING:
     from ..runner import CaseResult, RunResult
-
-
-class _SafeStream:
-    """Stream wrapper that replaces characters unencodable by the target stream."""
-
-    def __init__(self, target: Any) -> None:
-        self._target = target
-
-    def write(self, s: str) -> int:
-        encoding = getattr(self._target, "encoding", None) or "utf-8"
-        try:
-            encoded = s.encode(encoding, errors="replace")
-            s = encoded.decode(encoding)
-        except Exception:
-            pass
-        return self._target.write(s)
-
-    def flush(self) -> None:
-        if hasattr(self._target, "flush"):
-            self._target.flush()
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._target, name)
 
 
 def format_status_cell(cr: CaseResult | None) -> Text:
@@ -116,7 +94,7 @@ def render_terminal_report(
 ) -> None:
     """Render the full terminal report: table, per-model summary, and failures."""
     target_file = file or sys.stdout
-    safe_file = _SafeStream(target_file)
+    safe_file = SafeStream(target_file)
 
     if no_color is not None:
         console_no_color = no_color

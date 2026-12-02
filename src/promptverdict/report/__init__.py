@@ -2,6 +2,10 @@
 Provides report formatters for CLI visualization and test summaries.
 """
 
+from .compare import (
+    get_compare_report_text,
+    render_compare_report,
+)
 from .terminal import (
     build_terminal_table,
     format_status_cell,
@@ -12,6 +16,8 @@ from .terminal import (
 __all__ = [
     "build_terminal_table",
     "format_status_cell",
+    "get_compare_report_text",
     "get_terminal_report_text",
+    "render_compare_report",
     "render_terminal_report",
 ]
