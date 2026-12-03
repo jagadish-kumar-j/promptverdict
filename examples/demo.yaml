@@ -4,6 +4,10 @@ models:
     provider: gemini
     model: gemini-3.5-flash-lite
     temperature: 0
+  - id: judge-model
+    provider: gemini
+    model: gemini-3.5-flash-lite
+    temperature: 0
 prompt_template: "Answer briefly: {question}"
 cases:
   - id: capital-france
@@ -26,4 +30,4 @@ cases:
     checks:
       - type: llm_judge
         criteria: "Uses simple words and at least one everyday example."
-        judge_model: model-a
+        judge_model: judge-model

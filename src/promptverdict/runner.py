@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import math
 import os
-import re
 import sys
 import tempfile
 import time
@@ -28,7 +27,6 @@ _RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 _RETRY_AFTER_CAP = 60
 _BACKOFF_BASE = 1.0
 _BACKOFF_CAP = 30.0
-_FILENAME_RE = re.compile(r"^(\d{8}T\d{6}\.\d{6})Z\.json$")
 
 
 def _promptverdict_version() -> str:

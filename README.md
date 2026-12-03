@@ -60,12 +60,13 @@ GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 > **Security Note:** `.env` is included in `.gitignore` by default. Never commit sensitive credentials or API keys to source control.
+> **Provider Note:** `openai_compat` is accepted in suite configuration, but only the `gemini` provider is runnable yet (`GEMINI_API_KEY` is currently the only key used).
 
 ---
 
 ## Quickstart
 
-Run through the complete workflow in three commands:
+Run through the complete workflow in four commands:
 
 ### 1. Validate Suite Syntax
 Verify your suite's YAML schema, case definitions, and check parameters without calling any model APIs:
@@ -100,12 +101,25 @@ promptverdict compare runs/old.json runs/new.json
 
 Example:
 ```bash
-promptverdict compare runs/20261201T100000Z.json runs/20261202T100000Z.json
+promptverdict compare runs/20261201T100000123456Z.json runs/20261202T100000654321Z.json
 # Or report diffs without failing CI:
-promptverdict compare runs/20261201T100000Z.json runs/20261202T100000Z.json --no-fail
+promptverdict compare runs/20261201T100000123456Z.json runs/20261202T100000654321Z.json --no-fail
 ```
 
 ### Exit Codes
+
+#### `validate`, `run`, and `show`
+
+| Command | Exit Code | Meaning |
+|---|---|---|
+| `validate` | `0` | Suite YAML is valid. |
+| `validate` | `1` | File missing, invalid YAML, or schema validation error. |
+| `run` | `0` | All checks passed (or `incomplete` with no failures or errors). |
+| `run` | `1` | Invalid suite, missing `GEMINI_API_KEY`, unsupported provider (`openai_compat`), or at least one check failed or errored. |
+| `show` | `0` | Saved run JSON is valid and rendered (even if it contains failures or errors). |
+| `show` | `1` | Run file is missing or invalid/corrupt JSON. |
+
+#### `compare`
 
 | Exit Code | Meaning |
 |---|---|
@@ -168,9 +182,9 @@ cases:
 |---|---|---|
 | `equals` | Strips leading/trailing whitespace and checks for exact equality. | `value` (str, required), `case_sensitive` (bool, default: true) |
 | `contains` | Checks if `value` substring exists in the response. | `value` (str, required), `case_sensitive` (bool, default: true) |
-| `regex` | Searches response using Python `re.search` semantics. | `pattern` (str, required), `case_sensitive` (bool, default: true) |
+| `regex` | Searches response using Python `re.search` semantics. | `value` (str, required), `case_sensitive` (bool, default: true) |
 | `json_schema` | Validates JSON response against Draft 2020-12 schema. Strips markdown fences if entire output is wrapped in code blocks. | `schema` (dict, required) |
-| `llm_judge` | Asks designated judge model to score response against qualitative criteria (0 to 1) with JSON output. Retries once on invalid JSON. | `criteria` (str, required), `judge_model` (str, required) |
+| `llm_judge` | Asks designated judge model for `{"verdict": "pass" or "fail", "reason": "..."}` in strict JSON and records a binary score of `1.0` or `0.0`. Retries once on invalid JSON. | `criteria` (str, required), `judge_model` (str, required) |
 
 ---
 

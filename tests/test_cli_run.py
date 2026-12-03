@@ -7,9 +7,11 @@ from __future__ import annotations
 import os
 from unittest.mock import patch
 
+import pytest
 import typer
 from typer.testing import CliRunner
 
+import promptverdict.cli as cli_module
 from promptverdict.cli import app, run_command
 from promptverdict.providers.base import Provider, ProviderResponse
 from promptverdict.providers.fake import FakeProvider
@@ -18,6 +20,18 @@ from promptverdict.scorers import CheckResult
 runner = CliRunner()
 
 FAKE_KEY = "TESTKEY-123456"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_runs_dir(tmp_path, monkeypatch):
+    """Redirect CLI run artifacts to tmp_path so tests never write to runs/."""
+    original_run_suite = cli_module.run_suite
+
+    def _wrapped_run_suite(*args, **kwargs):
+        kwargs.setdefault("runs_dir", tmp_path / "runs")
+        return original_run_suite(*args, **kwargs)
+
+    monkeypatch.setattr(cli_module, "run_suite", _wrapped_run_suite)
 
 
 def _write_suite(tmp_path, text):

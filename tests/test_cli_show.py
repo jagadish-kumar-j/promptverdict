@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from typer.testing import CliRunner
 
+import promptverdict.cli as cli_module
 from promptverdict.cli import app
 from promptverdict.providers.base import ProviderResponse
 from promptverdict.providers.fake import FakeProvider
@@ -134,6 +135,32 @@ def test_show_invalid_json_fails_cleanly(tmp_path):
     assert "Error: invalid run file:" in result.stderr
 
 
+def test_show_bom_prefixed_run_file_loads(tmp_path):
+    run_result = RunResult(
+        suite_name="bom-suite",
+        promptverdict_version="0.1.0",
+        created_at="20261128T120000.000000Z",
+        results=[
+            CaseResult(
+                case_id="case-bom",
+                model_id="model-a",
+                provider="gemini",
+                model="gemini-1.5-pro",
+                attempts=1,
+                prompt="Say hi",
+                status="pass",
+                latency_ms=100.0,
+            )
+        ],
+    )
+    bom_file = tmp_path / "bom_run.json"
+    bom_file.write_text(run_result.model_dump_json(indent=2), encoding="utf-8-sig")
+
+    result = runner.invoke(app, ["show", str(bom_file)])
+    assert result.exit_code == 0
+    assert "case-bom" in result.stdout
+
+
 def test_run_output_order_last_line(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "TESTKEY-123456")
     suite_text = """
@@ -152,6 +179,14 @@ cases:
 """
     suite_path = tmp_path / "suite.yaml"
     suite_path.write_text(suite_text, encoding="utf-8")
+
+    original_run_suite = cli_module.run_suite
+
+    def _wrapped_run_suite(*args, **kwargs):
+        kwargs.setdefault("runs_dir", tmp_path / "runs")
+        return original_run_suite(*args, **kwargs)
+
+    monkeypatch.setattr(cli_module, "run_suite", _wrapped_run_suite)
 
     provider = FakeProvider(responses=[ProviderResponse(text="Hello!", latency_ms=100.0, finish_reason="STOP")])
     with patch("promptverdict.cli._default_provider_factory", return_value=provider):

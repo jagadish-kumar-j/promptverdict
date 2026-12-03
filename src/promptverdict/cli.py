@@ -175,7 +175,7 @@ def show_command(file: str) -> None:
         raise typer.Exit(code=1)
 
     try:
-        with open(path, "r", encoding="utf-8") as handle:
+        with open(path, "r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
         run_result = RunResult.model_validate(data)
     except Exception as exc:
