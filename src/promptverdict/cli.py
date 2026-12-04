@@ -18,6 +18,7 @@ from .providers.base import Provider
 from .providers.gemini import GeminiProvider
 from .redact import scrub_keys
 from .report.compare import render_compare_report
+from .report.html import write_html_report
 from .report.terminal import render_terminal_report
 from .runner import CaseResult, RunResult, run_suite
 
@@ -167,8 +168,8 @@ def run_command(
         raise typer.Exit(code=1)
 
 
-def show_command(file: str) -> None:
-    """Display the terminal report for a saved run JSON file."""
+def _load_saved_run(file: str) -> RunResult:
+    """Load and validate a saved run JSON file for display or HTML export."""
     path = Path(file)
     if not path.is_file():
         typer.echo(f"Error: file not found: {file}", err=True)
@@ -177,12 +178,24 @@ def show_command(file: str) -> None:
     try:
         with open(path, "r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
-        run_result = RunResult.model_validate(data)
+        return RunResult.model_validate(data)
     except Exception as exc:
         typer.echo(f"Error: invalid run file: {exc}", err=True)
         raise typer.Exit(code=1) from None
 
+
+def show_command(file: str) -> None:
+    """Display the terminal report for a saved run JSON file."""
+    run_result = _load_saved_run(file)
     render_terminal_report(run_result)
+
+
+def report_command(file: str, *, output: str | None = None) -> None:
+    """Generate a self-contained HTML report from a saved run JSON file."""
+    run_result = _load_saved_run(file)
+    target = Path(output) if output is not None else Path(file).with_suffix(".html")
+    written = write_html_report(run_result, target)
+    typer.echo(f"HTML report written: {written}")
 
 
 def compare_command(old_file: str, new_file: str, *, no_fail: bool = False) -> None:
@@ -211,6 +224,20 @@ def run(file: str = typer.Argument(...)) -> None:
 def show(file: str = typer.Argument(..., help="Path to a saved run JSON file")) -> None:
     """Display the report for a saved run JSON file."""
     show_command(file)
+
+
+@app.command(name="report")
+def report(
+    file: str = typer.Argument(..., help="Path to a saved run JSON file"),
+    output: str | None = typer.Option(
+        None,
+        "--output",
+        "-o",
+        help="Destination HTML file path (defaults to <run-file>.html).",
+    ),
+) -> None:
+    """Generate a self-contained HTML report from a saved run JSON file."""
+    report_command(file, output=output)
 
 
 @app.command(name="compare")

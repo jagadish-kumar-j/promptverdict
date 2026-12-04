@@ -66,7 +66,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 ## Quickstart
 
-Run through the complete workflow in four commands:
+Run through the complete workflow in five commands:
 
 ### 1. Validate Suite Syntax
 Verify your suite's YAML schema, case definitions, and check parameters without calling any model APIs:
@@ -87,7 +87,15 @@ Re-render the terminal report from any saved run artifact:
 promptverdict show runs/<run-file>.json
 ```
 
-### 4. Compare Two Runs
+### 4. Generate an HTML Report
+Export a self-contained HTML report (inline CSS, no external requests) from any saved run:
+```bash
+promptverdict report runs/<run-file>.json
+# Or specify a custom output path:
+promptverdict report runs/<run-file>.json --output report.html
+```
+
+### 5. Compare Two Runs
 Compare a new run against a baseline run to catch regressions and inspect latency/token changes:
 ```bash
 promptverdict compare runs/old.json runs/new.json
@@ -118,6 +126,8 @@ promptverdict compare runs/20261201T100000123456Z.json runs/20261202T10000065432
 | `run` | `1` | Invalid suite, missing `GEMINI_API_KEY`, unsupported provider (`openai_compat`), or at least one check failed or errored. |
 | `show` | `0` | Saved run JSON is valid and rendered (even if it contains failures or errors). |
 | `show` | `1` | Run file is missing or invalid/corrupt JSON. |
+| `report` | `0` | Self-contained HTML report written successfully (even if run contains failures or errors). |
+| `report` | `1` | Run file is missing or invalid/corrupt JSON. |
 
 #### `compare`
 

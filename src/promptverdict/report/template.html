@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>promptverdict — {{ suite_name }}</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --pass-bg: #dcfce7;
+      --pass-fg: #166534;
+      --fail-bg: #fee2e2;
+      --fail-fg: #991b1b;
+      --err-bg: #fef2f2;
+      --err-fg: #b91c1c;
+      --inc-bg: #fef9c3;
+      --inc-fg: #854d0e;
+      --na-bg: #f1f5f9;
+      --na-fg: #475569;
+      --code-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1, h2, h3 { margin: 0 0 0.75rem; line-height: 1.25; }
+    h1 { font-size: 1.75rem; }
+    h2 { font-size: 1.25rem; margin-top: 2rem; }
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .stat-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-value { font-size: 1.4rem; font-weight: 700; margin-top: 0.2rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f1f5f9; font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: lowercase;
+    }
+    .badge-pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .badge-fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .badge-error { background: var(--err-bg); color: var(--err-fg); }
+    .badge-incomplete, .badge-skipped { background: var(--inc-bg); color: var(--inc-fg); }
+    .badge-na { background: var(--na-bg); color: var(--na-fg); }
+    .case-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .case-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.6rem;
+      margin-bottom: 0.85rem;
+    }
+    .case-title { font-weight: 700; font-size: 1.05rem; }
+    .case-meta { font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .block-label { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 0.75rem 0 0.25rem; text-transform: uppercase; }
+    pre {
+      margin: 0;
+      padding: 0.75rem;
+      background: var(--code-bg);
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+    }
+    .error-box { background: var(--err-bg); color: var(--err-fg); border: 1px solid #fecaca; }
+    .checks-list { list-style: none; margin: 0.35rem 0 0; padding: 0; }
+    .checks-list li {
+      padding: 0.45rem 0;
+      border-top: 1px dashed var(--border);
+      font-size: 0.9rem;
+    }
+    .checks-list li:first-child { border-top: none; }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>{{ suite_name }}</h1>
+    <div class="meta">
+      <span>promptverdict v{{ promptverdict_version }}</span>
+      <span>Created: {{ created_at }}</span>
+      <span>Total results: {{ total_results }}</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Passed</div>
+        <div class="stat-value">{{ pass_count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Failed</div>
+        <div class="stat-value">{{ fail_count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Errored</div>
+        <div class="stat-value">{{ error_count }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Incomplete</div>
+        <div class="stat-value">{{ incomplete_count }}</div>
+      </div>
+    </div>
+
+    <h2>Model Summary</h2>
+    {% if model_summaries %}
+    <table>
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th>Pass Rate</th>
+          <th>Avg Latency</th>
+          <th>Model Tokens (in / out)</th>
+          <th>Judge Tokens (in / out)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ms in model_summaries %}
+        <tr>
+          <td><strong>{{ ms.model_id }}</strong></td>
+          <td>{{ ms.pass_rate }}</td>
+          <td>{{ ms.avg_latency }}</td>
+          <td>{{ ms.model_in }} / {{ ms.model_out }}</td>
+          <td>{{ ms.judge_in }} / {{ ms.judge_out }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No model results recorded.</p>
+    {% endif %}
+
+    <h2>Matrix</h2>
+    {% if cases and models %}
+    <table>
+      <thead>
+        <tr>
+          <th>Case</th>
+          {% for model_id in models %}
+          <th>{{ model_id }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for case_id in cases %}
+        <tr>
+          <td><strong>{{ case_id }}</strong></td>
+          {% for model_id in models %}
+          {% set cell = matrix.get((case_id, model_id)) %}
+          <td>
+            {% if cell %}
+              <span class="badge badge-{{ cell.badge_class }}">{{ cell.status_label }}</span>
+              {% if cell.latency_label %}
+                <span class="muted">({{ cell.latency_label }})</span>
+              {% endif %}
+            {% else %}
+              <span class="muted">-</span>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No case results to display.</p>
+    {% endif %}
+
+    <h2>Case Details</h2>
+    {% if details %}
+      {% for item in details %}
+      <div class="case-card">
+        <div class="case-header">
+          <div class="case-title">{{ item.case_id }} &middot; {{ item.model_id }}</div>
+          <div>
+            <span class="badge badge-{{ item.badge_class }}">{{ item.status_label }}</span>
+          </div>
+        </div>
+        <div class="case-meta">
+          <span>Provider: {{ item.provider }} ({{ item.model }})</span>
+          <span>Temp: {{ item.temperature }}</span>
+          <span>Attempts: {{ item.attempts }}</span>
+          <span>Latency: {{ item.latency_label }}</span>
+          <span>Tokens: {{ item.tokens_label }}</span>
+          {% if item.finish_reason %}<span>Finish: {{ item.finish_reason }}</span>{% endif %}
+        </div>
+
+        <div class="block-label">Rendered Prompt</div>
+        <pre>{{ item.prompt }}</pre>
+
+        {% if item.error %}
+        <div class="block-label">Error</div>
+        <pre class="error-box">{{ item.error }}</pre>
+        {% endif %}
+
+        {% if item.text is not none %}
+        <div class="block-label">Response</div>
+        <pre>{{ item.text }}</pre>
+        {% elif not item.error %}
+        <div class="block-label">Response</div>
+        <pre class="muted">(no response text)</pre>
+        {% endif %}
+
+        <div class="block-label">Checks</div>
+        {% if item.checks %}
+        <ul class="checks-list">
+          {% for chk in item.checks %}
+          <li>
+            <span class="badge badge-{{ chk.status }}">{{ chk.status }}</span>
+            <strong>{{ chk.type }}</strong>
+            {% if chk.score is not none %}(score: {{ chk.score }}){% endif %}
+            &mdash; {{ chk.reason }}
+            {% if chk.judge_model %}
+              <span class="muted">[judge: {{ chk.judge_model }}{% if chk.judge_latency_label %}, {{ chk.judge_latency_label }}{% endif %}{% if chk.judge_tokens_label %}, {{ chk.judge_tokens_label }}{% endif %}]</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No checks recorded.</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    {% else %}
+    <p class="muted">No case details available.</p>
+    {% endif %}
+  </div>
+</body>
+</html>
