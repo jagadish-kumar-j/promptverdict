@@ -4,7 +4,6 @@ Verifies CLI execution, exit codes, output formatting, and progress reporting.
 
 from __future__ import annotations
 
-import os
 from unittest.mock import patch
 
 import pytest
@@ -115,15 +114,46 @@ def test_run_succeeds_with_gemini_key(tmp_path, monkeypatch):
     assert created[0].call_count == 1
 
 
-def test_run_openai_compat_fails_fast(tmp_path, monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", FAKE_KEY)
-    suite_path = _write_suite(tmp_path, _openai_compat_suite())
+def test_run_openai_compat_fails_fast_without_key_when_no_base_url(tmp_path, monkeypatch):
+    monkeypatch.setattr("promptverdict.cli.load_dotenv", lambda **kwargs: None)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    suite_text = """
+name: suite
+models:
+  - id: model-b
+    provider: openai_compat
+    model: gpt-4o-mini
+prompt_template: "Answer {question}"
+cases:
+  - id: case-1
+    vars: {question: "Hi"}
+    checks:
+      - type: contains
+        value: "Hi"
+"""
+    suite_path = _write_suite(tmp_path, suite_text)
 
     result = runner.invoke(app, ["run", str(suite_path)])
 
     assert result.exit_code != 0
-    assert "openai_compat" in result.output.lower()
+    assert "OPENAI_API_KEY" in result.output
     assert "Traceback" not in result.output
+
+
+def test_run_openai_compat_with_custom_base_url_runs_without_openai_key(tmp_path, monkeypatch):
+    monkeypatch.setattr("promptverdict.cli.load_dotenv", lambda **kwargs: None)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    suite_path = _write_suite(tmp_path, _openai_compat_suite())
+
+    factory, created = _make_fake_provider_factory(
+        [ProviderResponse(text="Hi from local", finish_reason="STOP")]
+    )
+    with patch("promptverdict.cli._default_provider_factory", side_effect=factory):
+        result = runner.invoke(app, ["run", str(suite_path)])
+
+    assert result.exit_code == 0
+    assert created[0].base_urls == ["https://example.com"]
 
 
 def test_run_exits_nonzero_on_errors(tmp_path, monkeypatch):
@@ -199,22 +229,30 @@ def test_run_providers_closed_on_failure(tmp_path, monkeypatch):
     assert len(closed) == 1
 
 
-def test_run_no_key_needed_for_non_gemini_suite(tmp_path):
+def test_run_no_key_needed_for_non_gemini_suite(tmp_path, monkeypatch):
     """Suite without gemini models doesn't require GEMINI_API_KEY."""
-    # openai_compat suite would fail fast for a different reason (not implemented),
-    # but a suite with no models that need keys... all suites need at least one model.
-    # Just verify that without GEMINI_API_KEY and no gemini model, we get the
-    # openai_compat error, not the key error.
-    monkeypatch = patch.dict(os.environ, {}, clear=True)
-    monkeypatch.start()
-    try:
-        suite_path = _write_suite(tmp_path, _openai_compat_suite())
-        result = runner.invoke(app, ["run", str(suite_path)])
-        # Should fail with openai_compat message, not key message
-        assert "openai_compat" in result.output.lower()
-        assert "GEMINI_API_KEY" not in result.output
-    finally:
-        monkeypatch.stop()
+    monkeypatch.setattr("promptverdict.cli.load_dotenv", lambda **kwargs: None)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    suite_text = """
+name: suite
+models:
+  - id: model-b
+    provider: openai_compat
+    model: gpt-4o-mini
+prompt_template: "Answer {question}"
+cases:
+  - id: case-1
+    vars: {question: "Hi"}
+    checks:
+      - type: contains
+        value: "Hi"
+"""
+    suite_path = _write_suite(tmp_path, suite_text)
+    result = runner.invoke(app, ["run", str(suite_path)])
+    assert result.exit_code != 0
+    assert "OPENAI_API_KEY" in result.output
+    assert "GEMINI_API_KEY" not in result.output
 
 
 def test_run_progress_printed_to_stderr_and_summary_to_stdout(tmp_path, monkeypatch):

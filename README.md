@@ -54,13 +54,14 @@ Set up environment variables for provider access by copying `.env.example`:
 cp .env.example .env
 ```
 
-Add your Gemini API key in `.env`:
+Add your provider API keys in `.env`:
 ```ini
 GEMINI_API_KEY=your_gemini_api_key_here
+OPENAI_API_KEY=your_openai_api_key_here
 ```
 
 > **Security Note:** `.env` is included in `.gitignore` by default. Never commit sensitive credentials or API keys to source control.
-> **Provider Note:** `openai_compat` is accepted in suite configuration, but only the `gemini` provider is runnable yet (`GEMINI_API_KEY` is currently the only key used).
+> **Providers:** Both `gemini` and `openai_compat` (OpenAI or any `/chat/completions` endpoint via `base_url`) are supported. When `openai_compat` specifies a custom `base_url` (for example, a local Ollama or vLLM server), `OPENAI_API_KEY` is optional.
 
 ---
 
@@ -123,7 +124,7 @@ promptverdict compare runs/20261201T100000123456Z.json runs/20261202T10000065432
 | `validate` | `0` | Suite YAML is valid. |
 | `validate` | `1` | File missing, invalid YAML, or schema validation error. |
 | `run` | `0` | All checks passed (or `incomplete` with no failures or errors). |
-| `run` | `1` | Invalid suite, missing `GEMINI_API_KEY`, unsupported provider (`openai_compat`), or at least one check failed or errored. |
+| `run` | `1` | Invalid suite, missing required API key (`GEMINI_API_KEY` or default `OPENAI_API_KEY`), or at least one check failed or errored. |
 | `show` | `0` | Saved run JSON is valid and rendered (even if it contains failures or errors). |
 | `show` | `1` | Run file is missing or invalid/corrupt JSON. |
 | `report` | `0` | Self-contained HTML report written successfully (even if run contains failures or errors). |
@@ -155,6 +156,11 @@ models:
     provider: gemini
     model: gemini-3.5-flash-lite
     temperature: 0
+  - id: model-b
+    provider: openai_compat
+    model: gpt-4o-mini
+    # base_url: http://localhost:11434/v1  # optional for local/custom endpoints
+    temperature: 0
 
 prompt_template: "Answer briefly: {question}"
 
@@ -185,6 +191,13 @@ cases:
 ```
 
 ---
+
+## How Scoring Works
+
+- **Case pass rule:** A `(case, model)` entry passes (`status: pass`) only when **all** of its checks pass. Precedence is `error > fail > incomplete > pass`.
+- **Deterministic checks (`equals`, `contains`, `regex`, `json_schema`):** Score `1.0` on pass or `0.0` on fail. Empty/whitespace-only responses automatically fail without crashing.
+- **LLM-as-judge (`llm_judge`):** Sends the rendered prompt, model response (capped at 8,000 characters), and criteria inside randomized boundary delimiters to the designated `judge_model` at `temperature: 0.0`. Malformed judge JSON triggers one retry before marking the check as `error`.
+- **Retries & rate limits:** Transient `429`, `5xx`, and network/timeout errors retry up to 3 attempts with exponential backoff (or `Retry-After` on `429`, capped at 60s).
 
 ## Scoring Reference
 

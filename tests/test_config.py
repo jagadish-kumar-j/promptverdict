@@ -211,3 +211,17 @@ def test_contains_rejects_empty_value():
         CheckConfig.model_validate({"type": "contains", "value": ""})
 
 
+def test_base_url_validation():
+    raw = dict(VALID)
+    raw["models"] = [
+        {"id": "local", "provider": "openai_compat", "model": "llama3", "base_url": "http://localhost:11434/v1"}
+    ]
+    suite = SuiteConfig.model_validate(raw)
+    assert suite.models[0].base_url == "http://localhost:11434/v1"
+
+    bad = dict(VALID)
+    bad["models"] = [{"id": "local", "provider": "openai_compat", "model": "llama3", "base_url": "localhost:11434"}]
+    with pytest.raises(ValueError, match="base_url"):
+        SuiteConfig.model_validate(bad)
+
+

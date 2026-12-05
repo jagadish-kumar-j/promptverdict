@@ -32,6 +32,7 @@ class FakeProvider(Provider):
         self.prompts: list[str] = []
         self.temperatures: list[float] = []
         self.models: list[str] = []
+        self.base_urls: list[str | None] = []
         self.call_count = 0
         self.closed = False
 
@@ -42,10 +43,12 @@ class FakeProvider(Provider):
         model: str,
         temperature: float = 0.0,
         timeout: float = 30.0,
+        base_url: str | None = None,
     ) -> ProviderResponse:
         self.prompts.append(prompt)
         self.temperatures.append(temperature)
         self.models.append(model)
+        self.base_urls.append(base_url)
         self.call_count += 1
 
         if not self._responses:

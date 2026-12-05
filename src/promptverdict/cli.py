@@ -16,6 +16,7 @@ from .compare import RunFileError, compare_runs, load_run_file
 from .config import load_suite
 from .providers.base import Provider
 from .providers.gemini import GeminiProvider
+from .providers.openai_compat import OpenAICompatProvider
 from .redact import scrub_keys
 from .report.compare import render_compare_report
 from .report.html import write_html_report
@@ -76,6 +77,8 @@ def _default_progress(i: int, total: int, cr: CaseResult) -> None:
 def _default_provider_factory(provider_name: str) -> Provider:
     if provider_name == "gemini":
         return GeminiProvider()
+    if provider_name == "openai_compat":
+        return OpenAICompatProvider()
     raise ValueError(f"unsupported provider: {provider_name}")
 
 
@@ -83,8 +86,8 @@ def _has_gemini_model(suite) -> bool:
     return any(m.provider == "gemini" for m in suite.models)
 
 
-def _has_openai_compat_model(suite) -> bool:
-    return any(m.provider == "openai_compat" for m in suite.models)
+def _needs_openai_key(suite) -> bool:
+    return any(m.provider == "openai_compat" and not m.base_url for m in suite.models)
 
 
 def _fail(message: str) -> None:
@@ -134,12 +137,13 @@ def run_command(
                 "Set it in your environment or a .env file."
             )
 
-    # Fast-fail: openai_compat provider is not yet implemented for run.
-    if _has_openai_compat_model(suite):
-        _fail(
-            "openai_compat provider is not supported by `run` yet. "
-            "Use gemini models only, or wait for M8."
-        )
+    # Fast-fail: require OPENAI_API_KEY when openai_compat uses default OpenAI URL.
+    if _needs_openai_key(suite):
+        if not os.environ.get("OPENAI_API_KEY"):
+            _fail(
+                "OPENAI_API_KEY is required to run an openai_compat model without a custom base_url. "
+                "Set it in your environment or a .env file."
+            )
 
     try:
         run_result = run_suite(

@@ -11,7 +11,7 @@ from typing import Any, Literal
 import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 MODEL_CONFIG = ConfigDict(extra="forbid", populate_by_name=True)
@@ -26,6 +26,16 @@ class ModelConfig(BaseModel):
     model: str
     base_url: str | None = None
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+
+    @field_validator("base_url")
+    @classmethod
+    def validate_base_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned.startswith(("http://", "https://")):
+            raise ValueError("base_url must start with http:// or https://")
+        return cleaned
 
 
 class CheckConfig(BaseModel):

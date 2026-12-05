@@ -715,3 +715,36 @@ cases:
     assert judge_provider.call_count == 5
     assert sleep_calls == [9.0, 60.0]
 
+
+def test_run_forwards_base_url_to_provider_and_judge(tmp_path):
+    suite_text = """
+name: base-url-suite
+models:
+  - id: local-model
+    provider: openai_compat
+    model: llama3.2
+    base_url: http://localhost:11434/v1
+prompt_template: "{question}"
+cases:
+  - id: case-1
+    vars: {question: "Hi"}
+    checks:
+      - type: llm_judge
+        criteria: "friendly"
+        judge_model: local-model
+"""
+    suite_path = _write_suite(tmp_path, suite_text)
+    provider = FakeProvider(
+        responses=[
+            ProviderResponse(text="Hello!", finish_reason="STOP"),
+            ProviderResponse(text='{"verdict": "pass", "reason": "friendly"}', finish_reason="STOP"),
+        ]
+    )
+    result = run_suite(str(suite_path), lambda name: provider, runs_dir=tmp_path / "runs")
+
+    assert result.results[0].status == "pass"
+    assert provider.base_urls == [
+        "http://localhost:11434/v1",
+        "http://localhost:11434/v1",
+    ]
+

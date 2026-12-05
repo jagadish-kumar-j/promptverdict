@@ -4,6 +4,7 @@ Handles retries with backoff and saves runs atomically to disk.
 
 from __future__ import annotations
 
+import inspect
 import math
 import os
 import sys
@@ -124,6 +125,33 @@ def _retry_delay(response: ProviderResponse | None, attempt: int) -> float:
     return min(_BACKOFF_BASE * (2 ** (attempt - 1)), _BACKOFF_CAP)
 
 
+def _call_provider_generate(
+    provider: Provider,
+    prompt: str,
+    *,
+    model: str,
+    temperature: float,
+    timeout: float,
+    base_url: str | None,
+) -> ProviderResponse:
+    """Invoke provider.generate, forwarding base_url if accepted by the provider."""
+    params = inspect.signature(provider.generate).parameters
+    if "base_url" in params:
+        return provider.generate(
+            prompt,
+            model=model,
+            temperature=temperature,
+            timeout=timeout,
+            base_url=base_url,
+        )
+    return provider.generate(
+        prompt,
+        model=model,
+        temperature=temperature,
+        timeout=timeout,
+    )
+
+
 def run_suite(
     suite_path: str,
     provider_factory: Callable[[str], Provider],
@@ -162,11 +190,13 @@ def run_suite(
         j_resp: ProviderResponse | None = None
         for att in range(1, max_attempts + 1):
             try:
-                j_resp = j_provider.generate(
+                j_resp = _call_provider_generate(
+                    j_provider,
                     judge_prompt,
                     model=judge_cfg.model,
                     temperature=0.0,
                     timeout=timeout,
+                    base_url=judge_cfg.base_url,
                 )
             except Exception as exc:  # noqa: BLE001 - never crash judge call
                 j_resp = ProviderResponse(error=str(exc), status_code=None, retryable=False)
@@ -197,11 +227,13 @@ def run_suite(
                 for attempt in range(1, max_attempts + 1):
                     attempts = attempt
                     try:
-                        response = provider.generate(
+                        response = _call_provider_generate(
+                            provider,
                             prompt,
                             model=model_name,
                             temperature=temperature,
                             timeout=timeout,
+                            base_url=model_cfg.base_url,
                         )
                     except Exception as exc:  # noqa: BLE001 - never crash the run
                         response = ProviderResponse(

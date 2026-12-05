@@ -43,6 +43,7 @@ class GeminiProvider(Provider):
         model: str,
         temperature: float = 0.0,
         timeout: float = 30.0,
+        base_url: str | None = None,
     ) -> ProviderResponse:
         model_name = model
         if model_name.startswith("models/"):
